@@ -4,6 +4,14 @@ import subprocess
 import os
 import statistics
 
+# When piping to `tee`, Python may buffer stdout/stderr (no TTY) and you won't
+# see progress until the process exits. Force line-buffered output.
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+    sys.stderr.reconfigure(line_buffering=True)
+except Exception:
+    pass
+
 prefix = 'bench'  # Default prefix to avoid filenames starting with '-'
 if len(sys.argv) > 1:
     prefix = sys.argv[1]
@@ -17,8 +25,10 @@ os.makedirs(output_dir, exist_ok=True)
 
 r = redis.StrictRedis(host='localhost', port=6379, charset='ascii', decode_responses=True)
 
-sizes = [32, 1000, 10000, 100000, 1000000, 10000000]
-keycnt = [2, 4, 8, 16, 64]  
+#sizes = [32, 1000, 10000, 100000, 1000000, 10000000]
+#keycnt = [2, 4, 8, 16, 64]  
+sizes = [10000, 100000, 1000000, 10000000]
+keycnt = [8, 16, 64]  
 
 # Test time in seconds (not minutes!)
 # For quick benchmarks: 5-10 seconds is usually enough to get stable results
@@ -96,10 +106,12 @@ for sz in sizes:
         keys = r.keys('memtier-*')
         assert(len(keys) == cnt), f"Expected {cnt} keys, got {len(keys)}"
 
-        # BITOP NOT only accepts one source key, handle separately
-        ops = ['and', 'or', 'xor']  # Multi-key operations
-        if cnt >= 2:
-            ops.extend(['diff', 'andor', 'one'])  # These need 2+ keys
+        # TEMP: benchmark BITOP ONE only.
+        # Commented out other ops to focus on BITOP_ONE while iterating.
+        # ops = ['and', 'or', 'xor']
+        # if cnt >= 2:
+        #     ops.extend(['diff', 'andor', 'one'])
+        ops = ['one']
         
         for op in ops:
             memtier_cmd = 'bitop {} dst_{} '.format(op, op)
@@ -108,10 +120,10 @@ for sz in sizes:
             
             run_test_with_iterations(op, sz, cnt, memtier_cmd.strip(), cnt)
 
-        # Handle NOT separately (single key only)
-        single_key = keys[0]
-        op = 'not'
-        memtier_cmd = f'bitop {op} dst_{op} {single_key}'
-        run_test_with_iterations(op, sz, 1, memtier_cmd, 1)
+        # TEMP: skip BITOP NOT while focusing on BITOP ONE.
+        # single_key = keys[0]
+        # op = 'not'
+        # memtier_cmd = f'bitop {op} dst_{op} {single_key}'
+        # run_test_with_iterations(op, sz, 1, memtier_cmd, 1)
 
 print("\n✅ Benchmark complete! Results in ./{}/".format(output_dir))
